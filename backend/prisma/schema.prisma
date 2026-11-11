@@ -1,0 +1,756 @@
+// Qurilish CRM/ERP — Prisma sxemasi (Multi-tenant SaaS)
+// Har bir biznes jadvalda `companyId` bor — ma'lumotlar kompaniya (tenant) kesimida ajratiladi.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMLAR
+// ============================================================
+
+enum Role {
+  SUPER_ADMIN // Tizim egasi / Xolding rahbari
+  DIRECTOR // Kompaniya rahbari
+  SALES_HEAD // Sotuv bo'limi boshlig'i
+  SALES_MANAGER // Sotuv menejeri
+  CASHIER // Kassir / Buxgalter
+  WAREHOUSE // Omborchi / Ta'minotchi
+  FOREMAN // Prorab (zayavka beradi)
+}
+
+enum Currency {
+  USD
+  UZS
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum ProjectStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  SUSPENDED
+}
+
+enum ApartmentStatus {
+  FREE // Bo'sh (Yashil)
+  BOOKED // Bron qilingan (Sariq)
+  SOLD // Sotilgan (Qizil)
+  NOT_FOR_SALE
+}
+
+enum LeadStatus {
+  NEW // Yangi
+  IN_PROGRESS // Jarayonda (Uchrashuv belgilangan)
+  CALLBACK // Qayta qo'ng'iroq
+  THINKING // O'ylab ko'radi
+  SOLD // Sotilgan
+  REJECTED // Rad etilgan
+}
+
+enum LeadSource {
+  MANUAL
+  FACEBOOK
+  INSTAGRAM
+  TELEGRAM
+  WEBSITE
+  EXCEL
+  CALL
+  OTHER
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum BookingStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  CONVERTED // Shartnomaga aylandi
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ScheduleStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+}
+
+enum AccountType {
+  CASH
+  BANK
+  CARD
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum MovementType {
+  IN // Postavshikdan kirim
+  OUT // Obyektga chiqim
+  ADJUSTMENT // Inventarizatsiya tuzatishi
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ISSUED
+}
+
+enum WorkActStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+enum NotificationChannel {
+  SMS
+  TELEGRAM
+}
+
+// ============================================================
+// TENANT VA FOYDALANUVCHILAR
+// ============================================================
+
+model Company {
+  id             String        @id @default(uuid()) @db.Uuid
+  name           String
+  inn            String?       @unique // STIR
+  directorName   String?
+  phone          String?
+  address        String?
+  currency       Currency      @default(USD)
+  status         CompanyStatus @default(ACTIVE)
+  bookingDays    Int           @default(3) // Bron muddati (kun)
+  telegramChatId String? // Rahbar svodkasi uchun
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  users            User[]
+  projects         Project[]
+  apartments       Apartment[]
+  clients          Client[]
+  leads            Lead[]
+  bookings         Booking[]
+  contracts        Contract[]
+  accounts         CashAccount[]
+  categories       Category[]
+  transactions     Transaction[]
+  materials        Material[]
+  suppliers        Supplier[]
+  warehouses       Warehouse[]
+  stockMovements   StockMovement[]
+  materialRequests MaterialRequest[]
+  estimateItems    EstimateItem[]
+  contractors      Contractor[]
+  workActs         WorkAct[]
+  auditLogs        AuditLog[]
+  notifications    NotificationLog[]
+
+  @@map("companies")
+}
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String?   @db.Uuid // SuperAdmin uchun null
+  company        Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName       String
+  login          String    @unique
+  phone          String?
+  passwordHash   String
+  role           Role
+  isActive       Boolean   @default(true)
+  telegramChatId String?
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  refreshTokens    RefreshToken[]
+  assignedLeads    Lead[]            @relation("LeadAssignee")
+  leadTasks        LeadTask[]
+  bookings         Booking[]
+  contracts        Contract[]
+  transactions     Transaction[]
+  stockMovements   StockMovement[]
+  requestsCreated  MaterialRequest[] @relation("RequestCreator")
+  requestsApproved MaterialRequest[] @relation("RequestApprover")
+  auditLogs        AuditLog[]
+
+  @@index([companyId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ============================================================
+// OBYEKTLAR: Loyiha (JK) -> Blok -> Qavat -> Xonadon
+// ============================================================
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  companyId   String        @db.Uuid
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  address     String?
+  description String?
+  status      ProjectStatus @default(IN_PROGRESS)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  blocks           Block[]
+  apartments       Apartment[]
+  leads            Lead[]
+  transactions     Transaction[]
+  warehouses       Warehouse[]
+  stockMovements   StockMovement[]
+  materialRequests MaterialRequest[]
+  estimateItems    EstimateItem[]
+  workActs         WorkAct[]
+
+  @@index([companyId])
+  @@map("projects")
+}
+
+model Block {
+  id             String   @id @default(uuid()) @db.Uuid
+  projectId      String   @db.Uuid
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name           String
+  floorsCount    Int
+  entrancesCount Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  floors     Floor[]
+  apartments Apartment[]
+
+  @@unique([projectId, name])
+  @@map("blocks")
+}
+
+model Floor {
+  id      String @id @default(uuid()) @db.Uuid
+  blockId String @db.Uuid
+  block   Block  @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  number  Int
+
+  apartments    Apartment[]
+  estimateItems EstimateItem[]
+
+  @@unique([blockId, number])
+  @@map("floors")
+}
+
+model Apartment {
+  id         String          @id @default(uuid()) @db.Uuid
+  companyId  String          @db.Uuid
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId  String          @db.Uuid
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  blockId    String          @db.Uuid
+  block      Block           @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  floorId    String          @db.Uuid
+  floor      Floor           @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  entrance   Int             @default(1) // Podyezd
+  number     String
+  rooms      Int
+  area       Decimal         @db.Decimal(10, 2) // m2
+  pricePerM2 Decimal         @db.Decimal(18, 2)
+  status     ApartmentStatus @default(FREE)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  leads     Lead[]
+  bookings  Booking[]
+  contracts Contract[]
+
+  @@unique([blockId, number])
+  @@index([companyId, status])
+  @@index([floorId])
+  @@map("apartments")
+}
+
+// ============================================================
+// CRM: Mijozlar va Lidlar
+// ============================================================
+
+model Client {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName       String
+  phone          String
+  extraPhone     String?
+  passportSeries String?
+  passportIssued String?
+  pinfl          String?
+  birthDate      DateTime?
+  address        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  leads     Lead[]
+  bookings  Booking[]
+  contracts Contract[]
+
+  @@index([companyId, phone])
+  @@map("clients")
+}
+
+model Lead {
+  id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @db.Uuid
+  company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName      String
+  phone         String
+  source        LeadSource @default(MANUAL)
+  status        LeadStatus @default(NEW)
+  position      Int        @default(0) // Kanban ustunidagi tartib
+  projectId     String?    @db.Uuid
+  project       Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  apartmentId   String?    @db.Uuid
+  apartment     Apartment? @relation(fields: [apartmentId], references: [id], onDelete: SetNull)
+  assignedToId  String?    @db.Uuid
+  assignedTo    User?      @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  clientId      String?    @db.Uuid
+  client        Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  lastComment   String?
+  nextContactAt DateTime?
+  rejectReason  String?
+  externalId    String? // FB/IG lead id
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  tasks LeadTask[]
+
+  @@index([companyId, status])
+  @@index([assignedToId])
+  @@map("leads")
+}
+
+model LeadTask {
+  id        String     @id @default(uuid()) @db.Uuid
+  leadId    String     @db.Uuid
+  lead      Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id])
+  note      String
+  dueAt     DateTime?
+  status    TaskStatus @default(OPEN)
+  createdAt DateTime   @default(now())
+
+  @@index([leadId])
+  @@map("lead_tasks")
+}
+
+// ============================================================
+// SAVDO: Bron va Shartnoma
+// ============================================================
+
+model Booking {
+  id          String        @id @default(uuid()) @db.Uuid
+  companyId   String        @db.Uuid
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  apartmentId String        @db.Uuid
+  apartment   Apartment     @relation(fields: [apartmentId], references: [id], onDelete: Cascade)
+  clientId    String        @db.Uuid
+  client      Client        @relation(fields: [clientId], references: [id])
+  userId      String        @db.Uuid
+  user        User          @relation(fields: [userId], references: [id])
+  expiresAt   DateTime
+  status      BookingStatus @default(ACTIVE)
+  note        String?
+  warnedAt    DateTime? // Muddat tugashi haqida ogohlantirildi
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([companyId, status])
+  @@index([apartmentId])
+  @@map("bookings")
+}
+
+model Contract {
+  id          String         @id @default(uuid()) @db.Uuid
+  companyId   String         @db.Uuid
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  number      String
+  apartmentId String         @db.Uuid
+  apartment   Apartment      @relation(fields: [apartmentId], references: [id])
+  clientId    String         @db.Uuid
+  client      Client         @relation(fields: [clientId], references: [id])
+  managerId   String         @db.Uuid
+  manager     User           @relation(fields: [managerId], references: [id])
+  signedAt    DateTime       @default(now())
+  currency    Currency
+  area        Decimal        @db.Decimal(10, 2)
+  pricePerM2  Decimal        @db.Decimal(18, 2)
+  discount    Decimal        @default(0) @db.Decimal(18, 2) // Summadagi chegirma
+  totalAmount Decimal        @db.Decimal(18, 2) // Chegirmadan keyingi summa
+  downPayment Decimal        @default(0) @db.Decimal(18, 2)
+  months      Int            @default(0) // 0 = to'liq to'lov
+  paidAmount  Decimal        @default(0) @db.Decimal(18, 2)
+  status      ContractStatus @default(ACTIVE)
+  filePath    String?
+  note        String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  schedule     PaymentSchedule[]
+  transactions Transaction[]
+
+  @@unique([companyId, number])
+  @@index([clientId])
+  @@map("contracts")
+}
+
+model PaymentSchedule {
+  id         String         @id @default(uuid()) @db.Uuid
+  contractId String         @db.Uuid
+  contract   Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  index      Int // 0 = boshlang'ich to'lov
+  dueDate    DateTime       @db.Date
+  amount     Decimal        @db.Decimal(18, 2)
+  paidAmount Decimal        @default(0) @db.Decimal(18, 2)
+  status     ScheduleStatus @default(PENDING)
+  remindedAt DateTime?
+
+  @@unique([contractId, index])
+  @@index([dueDate, status])
+  @@map("payment_schedules")
+}
+
+// ============================================================
+// MOLIYA VA KASSA
+// ============================================================
+
+model CashAccount {
+  id        String      @id @default(uuid()) @db.Uuid
+  companyId String      @db.Uuid
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  type      AccountType
+  currency  Currency
+  balance   Decimal     @default(0) @db.Decimal(18, 2)
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  transactions Transaction[]
+
+  @@map("cash_accounts")
+}
+
+// Xarajat / daromad moddasi
+model Category {
+  id        String          @id @default(uuid()) @db.Uuid
+  companyId String          @db.Uuid
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  type      TransactionType
+  createdAt DateTime        @default(now())
+
+  transactions Transaction[]
+
+  @@unique([companyId, name, type])
+  @@map("categories")
+}
+
+model Transaction {
+  id             String          @id @default(uuid()) @db.Uuid
+  companyId      String          @db.Uuid
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  accountId      String          @db.Uuid
+  account        CashAccount     @relation(fields: [accountId], references: [id])
+  type           TransactionType
+  amount         Decimal         @db.Decimal(18, 2)
+  currency       Currency
+  date           DateTime        @default(now())
+  categoryId     String?         @db.Uuid
+  category       Category?       @relation(fields: [categoryId], references: [id])
+  projectId      String?         @db.Uuid
+  project        Project?        @relation(fields: [projectId], references: [id])
+  contractId     String?         @db.Uuid
+  contract       Contract?       @relation(fields: [contractId], references: [id])
+  supplierId     String?         @db.Uuid
+  supplier       Supplier?       @relation(fields: [supplierId], references: [id])
+  contractorId   String?         @db.Uuid
+  contractor     Contractor?     @relation(fields: [contractorId], references: [id])
+  workActId      String?         @db.Uuid
+  workAct        WorkAct?        @relation(fields: [workActId], references: [id])
+  createdById    String          @db.Uuid
+  createdBy      User            @relation(fields: [createdById], references: [id])
+  description    String?
+  isCancelled    Boolean         @default(false)
+  exchangeRate   Decimal?        @db.Decimal(18, 4) // Kassa valyutasi shartnoma valyutasidan farq qilsa
+  contractAmount Decimal?        @db.Decimal(18, 2) // Shartnoma valyutasidagi summa
+  createdAt      DateTime        @default(now())
+
+  @@index([companyId, date])
+  @@index([accountId])
+  @@index([contractId])
+  @@map("transactions")
+}
+
+// ============================================================
+// OMBOR, TA'MINOT VA SMETA
+// ============================================================
+
+model Material {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  unit      String // kg, tonna, dona, m3 ...
+  code      String?
+  createdAt DateTime @default(now())
+
+  stocks       StockBalance[]
+  movements    StockMovement[]
+  requestItems MaterialRequestItem[]
+  estimates    EstimateItem[]
+
+  @@unique([companyId, name])
+  @@map("materials")
+}
+
+model Supplier {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  inn       String?
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+
+  movements    StockMovement[]
+  transactions Transaction[]
+
+  @@map("suppliers")
+}
+
+model Warehouse {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId String?  @db.Uuid
+  project   Project? @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime @default(now())
+
+  stocks    StockBalance[]
+  movements StockMovement[]
+
+  @@map("warehouses")
+}
+
+model StockBalance {
+  warehouseId String    @db.Uuid
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  materialId  String    @db.Uuid
+  material    Material  @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  quantity    Decimal   @default(0) @db.Decimal(18, 3)
+  updatedAt   DateTime  @updatedAt
+
+  @@id([warehouseId, materialId])
+  @@map("stock_balances")
+}
+
+model StockMovement {
+  id          String           @id @default(uuid()) @db.Uuid
+  companyId   String           @db.Uuid
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouseId String           @db.Uuid
+  warehouse   Warehouse        @relation(fields: [warehouseId], references: [id])
+  materialId  String           @db.Uuid
+  material    Material         @relation(fields: [materialId], references: [id])
+  type        MovementType
+  quantity    Decimal          @db.Decimal(18, 3)
+  unitPrice   Decimal?         @db.Decimal(18, 2)
+  currency    Currency?
+  supplierId  String?          @db.Uuid
+  supplier    Supplier?        @relation(fields: [supplierId], references: [id])
+  projectId   String?          @db.Uuid // Chiqim qaysi obyektga
+  project     Project?         @relation(fields: [projectId], references: [id])
+  requestId   String?          @db.Uuid
+  request     MaterialRequest? @relation(fields: [requestId], references: [id])
+  userId      String           @db.Uuid
+  user        User             @relation(fields: [userId], references: [id])
+  note        String?
+  date        DateTime         @default(now())
+
+  @@index([companyId, date])
+  @@index([supplierId])
+  @@map("stock_movements")
+}
+
+// Prorab zayavkasi
+model MaterialRequest {
+  id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @db.Uuid
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId    String        @db.Uuid
+  project      Project       @relation(fields: [projectId], references: [id])
+  createdById  String        @db.Uuid
+  createdBy    User          @relation("RequestCreator", fields: [createdById], references: [id])
+  approvedById String?       @db.Uuid
+  approvedBy   User?         @relation("RequestApprover", fields: [approvedById], references: [id])
+  status       RequestStatus @default(PENDING)
+  note         String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  items     MaterialRequestItem[]
+  movements StockMovement[]
+
+  @@index([companyId, status])
+  @@map("material_requests")
+}
+
+model MaterialRequestItem {
+  id         String          @id @default(uuid()) @db.Uuid
+  requestId  String          @db.Uuid
+  request    MaterialRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  materialId String          @db.Uuid
+  material   Material        @relation(fields: [materialId], references: [id])
+  quantity   Decimal         @db.Decimal(18, 3)
+
+  @@map("material_request_items")
+}
+
+// Smeta: obyekt / qavat bo'yicha rejalashtirilgan material limiti
+model EstimateItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId  String   @db.Uuid
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  floorId    String?  @db.Uuid
+  floor      Floor?   @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  materialId String   @db.Uuid
+  material   Material @relation(fields: [materialId], references: [id])
+  quantity   Decimal  @db.Decimal(18, 3)
+  unitPrice  Decimal? @db.Decimal(18, 2)
+  createdAt  DateTime @default(now())
+
+  @@index([projectId])
+  @@map("estimate_items")
+}
+
+// ============================================================
+// QURILISH: Pudratchilar va bajarilgan ishlar (Forma-2)
+// ============================================================
+
+model Contractor {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String?
+  inn       String?
+  isBrigade Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  workActs     WorkAct[]
+  transactions Transaction[]
+
+  @@map("contractors")
+}
+
+model WorkAct {
+  id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @db.Uuid
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contractorId String        @db.Uuid
+  contractor   Contractor    @relation(fields: [contractorId], references: [id])
+  projectId    String        @db.Uuid
+  project      Project       @relation(fields: [projectId], references: [id])
+  title        String
+  unit         String
+  volume       Decimal       @db.Decimal(18, 3)
+  unitPrice    Decimal       @db.Decimal(18, 2)
+  amount       Decimal       @db.Decimal(18, 2)
+  currency     Currency
+  status       WorkActStatus @default(DRAFT)
+  date         DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+
+  transactions Transaction[]
+
+  @@index([companyId, status])
+  @@map("work_acts")
+}
+
+// ============================================================
+// AUDIT VA BILDIRISHNOMALAR
+// ============================================================
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String?  @db.Uuid
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?  @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String // CREATE | UPDATE | DELETE | LOGIN ...
+  entity    String
+  entityId  String?
+  method    String?
+  path      String?
+  payload   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+model NotificationLog {
+  id        String              @id @default(uuid()) @db.Uuid
+  companyId String?             @db.Uuid
+  company   Company?            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  channel   NotificationChannel
+  recipient String
+  message   String
+  success   Boolean
+  error     String?
+  createdAt DateTime            @default(now())
+
+  @@map("notification_logs")
+}

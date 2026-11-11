@@ -1,0 +1,49 @@
+# Qurilish CRM/ERP — lokal ishga tushirish:
+#   docker compose up -d postgres          # faqat baza
+#   docker compose up -d --build           # baza + backend (3000) + frontend (3001)
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: qurilish
+      POSTGRES_PASSWORD: qurilish_pass
+      POSTGRES_DB: qurilish_crm
+    ports:
+      - '5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U qurilish -d qurilish_crm']
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://qurilish:qurilish_pass@postgres:5432/qurilish_crm?schema=public
+      STORAGE_DIR: /app/storage
+    ports:
+      - '3000:3000'
+    volumes:
+      - storage:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3000/api
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '3001:3001'
+
+volumes:
+  pgdata:
+  storage:
