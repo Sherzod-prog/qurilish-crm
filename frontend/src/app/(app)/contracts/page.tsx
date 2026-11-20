@@ -89,7 +89,7 @@ export default function ContractsPage() {
                       <TableCell className="tabular text-right font-medium">{formatMoney(c.totalAmount, c.currency)}</TableCell>
                       <TableCell className="hidden md:table-cell">
                         <div className="flex items-center gap-2">
-                          <Progress value={pct} className="[&_[data-slot=progress-track]]:h-1.5 flex-1" aria-label="To‘lov foizi" />
+                          <Progress value={pct} className="**:data-[slot=progress-track]:h-1.5 flex-1" aria-label="To‘lov foizi" />
                           <span className="tabular w-10 text-right text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
                         </div>
                       </TableCell>

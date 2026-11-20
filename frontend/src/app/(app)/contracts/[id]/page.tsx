@@ -99,7 +99,7 @@ export default function ContractPage() {
         <StatCard label="Qoldiq" value={formatMoney(c.debt, cur)} hint={nextDue ? `Keyingi to‘lov: ${formatDate(nextDue.dueDate)}` : "To‘liq to‘langan"} />
         <StatCard label="Muddati o‘tgan" value={formatMoney(c.overdue, cur)} tone={Number(c.overdue) > 0 ? "danger" : "default"} />
       </div>
-      <Progress value={pct} className="mt-4 [&_[data-slot=progress-track]]:h-2" aria-label="To‘lov foizi" />
+      <Progress value={pct} className="mt-4 **:data-[slot=progress-track]:h-2" aria-label="To‘lov foizi" />
 
       <div className="mt-6 grid gap-4 xl:grid-cols-3">
         <div className="grid content-start gap-4">

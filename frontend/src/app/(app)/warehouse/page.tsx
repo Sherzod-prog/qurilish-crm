@@ -437,7 +437,7 @@ function EstimateTab({ isDirector }: { isDirector: boolean }) {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Progress value={Math.min(100, s.usedPercent)} className={cn("[&_[data-slot=progress-track]]:h-1.5 flex-1", s.usedPercent >= 90 && "[&_[data-slot=progress-indicator]]:bg-destructive")} aria-label="Sarf foizi" />
+                      <Progress value={Math.min(100, s.usedPercent)} className={cn("**:data-[slot=progress-track]:h-1.5 flex-1", s.usedPercent >= 90 && "**:data-[slot=progress-indicator]:bg-destructive")} aria-label="Sarf foizi" />
                       <span className="tabular w-12 text-right text-xs">{s.usedPercent}%</span>
                     </div>
                   </TableCell>
@@ -661,10 +661,13 @@ export default function WarehousePage() {
   const role = useRole();
   const isStaff = canAccess(role, ["DIRECTOR", "WAREHOUSE"]);
   const isDirector = canAccess(role, ["DIRECTOR"]);
+  // Rol sessiya tiklangach ma'lum bo'ladi — shuning uchun boshqariladigan Tabs
+  const [tab, setTab] = useState<string | null>(null);
+  const current = tab ?? (isStaff ? "stock" : "requests");
   return (
     <>
       <PageHeader title="Ombor va smeta" description="Materiallar qoldig‘i, kirim-chiqim, prorab zayavkalari va smeta nazorati" />
-      <Tabs defaultValue={isStaff ? "stock" : "requests"}>
+      <Tabs value={current} onValueChange={(v) => setTab(String(v))}>
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="stock">Qoldiqlar</TabsTrigger>
           {isStaff && <TabsTrigger value="movements">Kirim-chiqim tarixi</TabsTrigger>}

@@ -40,8 +40,10 @@ src/
 
 ## Muhim qarorlar
 
-- **Brauzerda render**: sessiya `localStorage` da, shuning uchun `(app)` qismi `use(browser())` + `Suspense`
-  bilan faqat brauzerda chiziladi (Next 16 SPA yo‘riqnomasi bo‘yicha). Statik qobiq baribir oldindan tayyorlanadi.
+- **Sessiya va instant navigatsiya**: sessiya `localStorage` da (zustand `persist`, `skipHydration: true`).
+  Sahifalar serverda ham chiziladi (skeletonlar bilan statik qobiq), sessiya esa gidratsiyadan so‘ng `AuthHydrator`
+  (`useLayoutEffect`) orqali tiklanadi; `useAuthReady()` tayyor bo‘lmaguncha so‘rovlar yuborilmaydi.
+  `use(browser())` ishlatilmaydi — layout'da u Next 16 dev rejimidagi instant-navigation tekshiruvida xato beradi.
 - **Token yangilash**: 401 kelsa bitta umumiy `refresh` so‘rovi yuboriladi, so‘ng asl so‘rov takrorlanadi.
 - **SuperAdmin**: yuqoridagi tanlagich orqali kompaniya tanlanadi → barcha so‘rovlarga `x-company-id` qo‘shiladi.
 - **Shaxmatka** har 10 soniyada yangilanadi — boshqa menejer bron qilsa, xonadon tezda sariq bo‘ladi.

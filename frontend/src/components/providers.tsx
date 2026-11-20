@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
+import { AuthHydrator } from "@/lib/auth-store";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -26,6 +27,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={client}>
         <TooltipProvider>
+          <AuthHydrator />
           {children}
           <Toaster richColors position="top-right" />
         </TooltipProvider>

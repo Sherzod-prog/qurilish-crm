@@ -2,8 +2,7 @@
 
 import { HardHat } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { use, useEffect, useState, type FormEvent } from "react";
-import { browser } from "react-dom";
+import { useEffect, useState, type FormEvent } from "react";
 import { Spinner } from "@/components/common";
 import { Field } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ import { useAuth, type SessionUser } from "@/lib/auth-store";
 import { homeFor } from "@/lib/nav";
 
 export function LoginForm() {
-  use(browser("Sessiya brauzer xotirasida"));
   const router = useRouter();
   const { user, setSession } = useAuth();
   const [error, setError] = useState<string | null>(null);

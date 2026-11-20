@@ -4,8 +4,7 @@ import { HardHat, LogOut, Menu, Moon, Sun, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { use, useEffect, useState, type ReactNode } from "react";
-import { browser } from "react-dom";
+import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth-store";
+import { useAuth, useAuthReady } from "@/lib/auth-store";
 import { ROLE_LABEL } from "@/lib/constants";
 import { initials } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -159,8 +158,9 @@ function UserMenu() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  // Sessiya localStorage'da — bu qism faqat brauzerda render qilinadi
-  use(browser("Sessiya brauzer xotirasida saqlanadi"));
+  // Sahifa segmenti serverda ham chiziladi (instant navigatsiya qobig'i — skeletonlar),
+  // sessiya esa gidratsiyadan keyin localStorage'dan tiklanadi.
+  const ready = useAuthReady();
   const router = useRouter();
   const pathname = usePathname();
   const user = useAuth((s) => s.user);
@@ -170,14 +170,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     const item = NAV.flatMap((g) => g.items)
       .filter((i) => pathname === i.href || pathname.startsWith(i.href + "/"))
       .sort((a, b) => b.href.length - a.href.length)[0];
-    return !item || canAccess(user?.role, item.roles);
+    return !ready || !item || canAccess(user?.role, item.roles);
   })();
 
   useEffect(() => {
-    if (!user) router.replace("/login");
-  }, [user, router]);
+    if (ready && !user) router.replace("/login");
+  }, [ready, user, router]);
 
-  if (!user) return <FullscreenLoader />;
+  // Sessiya yo'q — login sahifasiga yo'naltirilmoqda
+  if (ready && !user) return <FullscreenLoader />;
 
   return (
     <div className="min-h-dvh lg:pl-64">
@@ -201,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Menu />
         </Button>
         <div className="flex-1" />
-        {user.role === "SUPER_ADMIN" && <CompanySwitcher />}
+        {user?.role === "SUPER_ADMIN" && <CompanySwitcher />}
         <UserMenu />
       </header>
 

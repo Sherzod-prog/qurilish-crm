@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Role } from "./types";
@@ -39,6 +40,27 @@ export const useAuth = create<AuthState>()(
     {
       name: "qurilish-auth",
       storage: createJSONStorage(() => localStorage),
+      // Server va gidratsiya paytida sessiya bo'sh — HTML mos keladi.
+      // localStorage'dan o'qish gidratsiyadan keyin (AuthHydrator) amalga oshiriladi.
+      skipHydration: true,
     },
   ),
 );
+
+const subscribeHydration = (cb: () => void) => useAuth.persist.onFinishHydration(cb);
+
+/** Sessiya localStorage'dan o'qib bo'linganmi (serverda doim false) */
+export function useAuthReady() {
+  return useSyncExternalStore(subscribeHydration, () => useAuth.persist.hasHydrated(), () => false);
+}
+
+/**
+ * Gidratsiyadan so'ng sessiyani tiklaydi. useLayoutEffect — barcha passiv effektlardan
+ * (React Query so'rovlari obunasidan) oldin ishlaydi, shuning uchun birinchi so'rovlar tokenli ketadi.
+ */
+export function AuthHydrator() {
+  useLayoutEffect(() => {
+    if (!useAuth.persist.hasHydrated()) void useAuth.persist.rehydrate();
+  }, []);
+  return null;
+}

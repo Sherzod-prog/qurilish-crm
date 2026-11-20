@@ -10,20 +10,24 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
-import { useAuth } from "./auth-store";
+import { useAuth, useAuthReady } from "./auth-store";
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
 /** GET so'rovi. Kalit: [path, params, kompaniya] — SuperAdmin kompaniyani almashtirsa qayta yuklanadi */
 export function useApi<T>(path: string | null, params?: Params, opts?: { refetchInterval?: number }) {
   const company = useAuth((s) => s.activeCompanyId);
-  return useQuery<T>({
+  // Sessiya tiklanmaguncha (server render, gidratsiya) so'rov yuborilmaydi
+  const ready = useAuthReady();
+  const query = useQuery<T>({
     queryKey: [path, params ?? {}, company],
     queryFn: () => api.get<T>(path!, params),
-    enabled: !!path,
+    enabled: !!path && ready,
     placeholderData: keepPreviousData,
     refetchInterval: opts?.refetchInterval,
   });
+  // Tiklanish kutilayotganda "bo'sh" emas, "yuklanmoqda" holatini ko'rsatamiz (skeleton)
+  return !ready && path ? { ...query, isLoading: true } : query;
 }
 
 /**
