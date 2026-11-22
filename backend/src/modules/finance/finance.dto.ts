@@ -50,6 +50,11 @@ export class CreateCategoryDto {
 
   @IsEnum(TransactionType)
   type: TransactionType;
+
+  /** Xonadon sotuvi moddasi: kirimda mijoz va shartnoma tanlash majburiy (faqat INCOME) */
+  @IsOptional()
+  @IsBoolean()
+  isContractPayment?: boolean;
 }
 
 export class UpdateCategoryDto extends PartialType(CreateCategoryDto) {}
@@ -84,12 +89,6 @@ export class CreateTransactionDto {
   @IsUUID()
   contractId?: string;
 
-  /** Kassa valyutasi shartnoma valyutasidan farq qilsa: 1 USD = ? UZS */
-  @IsOptional()
-  @IsNumber()
-  @IsPositive()
-  exchangeRate?: number;
-
   /** Postavshikka to'lov (EXPENSE) */
   @IsOptional()
   @IsUUID()
@@ -121,7 +120,7 @@ export class TransferDto {
   @IsPositive()
   amount: number;
 
-  /** Valyutalar farq qilsa: 1 USD = ? UZS */
+  /** Valyutalar farq qilsa: 1 USD = ? UZS. Bo'lmasa — bugungi kurs jadvaldan olinadi */
   @IsOptional()
   @IsNumber()
   @IsPositive()
@@ -195,4 +194,23 @@ export class CancelTransactionDto {
   @IsString()
   @MinLength(3)
   reason: string;
+}
+
+// ---------- Dollar kursi ----------
+export class SetExchangeRateDto {
+  /** Kurs sanasi (YYYY-MM-DD) */
+  @IsDateString({ strict: true })
+  date: string;
+
+  /** 1 USD = ? so'm */
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @IsPositive()
+  rate: number;
+}
+
+export class RateOnQueryDto {
+  /** Qaysi sana uchun (YYYY-MM-DD yoki ISO). Bo'lmasa — bugun */
+  @IsOptional()
+  @IsDateString()
+  date?: string;
 }

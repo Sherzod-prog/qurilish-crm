@@ -13,11 +13,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { ACCOUNT_TYPE } from "@/lib/constants";
-import { formatDate, formatMoney, toInputDate } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber, toInputDate } from "@/lib/format";
 import { useApi, useApiMutation, useDebounced, useRole } from "@/lib/hooks";
 import { canAccess } from "@/lib/nav";
 import type { CashAccount, Category, Contractor, Currency, Paged, Project, Supplier, Transaction, TransactionType } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { RatesDialog, TodayRateButton, UsdRateNote } from "./rates";
+import { TransactionDialog } from "./transaction-dialog";
 
 type TxPage = Paged<Transaction> & { totals: { type: TransactionType; currency: Currency; amount: string | null }[] };
 
@@ -73,12 +75,13 @@ export default function FinancePage() {
   });
 
   const [txType, setTxType] = useState<TransactionType | null>(null);
-  const [txAccount, setTxAccount] = useState("");
+  const [catType, setCatType] = useState<TransactionType>("EXPENSE");
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferFrom, setTransferFrom] = useState("");
   const [transferTo, setTransferTo] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
+  const [ratesOpen, setRatesOpen] = useState(false);
   const [cancelTx, setCancelTx] = useState<Transaction | null>(null);
 
   const inv = ["/finance", "/dashboard", "/contracts", "/construction"];
@@ -92,7 +95,6 @@ export default function FinancePage() {
   });
 
   const acc = (id: string) => accounts.data?.find((a) => a.id === id);
-  const txAcc = acc(txAccount);
   const tFrom = acc(transferFrom);
   const tTo = acc(transferTo);
   const totals = tx.data?.totals ?? [];
@@ -106,6 +108,7 @@ export default function FinancePage() {
         description="Har bir kirim/chiqim schet balansini bitta tranzaksiyada yangilaydi"
         actions={
           <>
+            <TodayRateButton onClick={() => setRatesOpen(true)} />
             <Button variant="outline" onClick={() => setTransferOpen(true)}>
               <ArrowLeftRight /> O‘tkazma
             </Button>
@@ -209,6 +212,11 @@ export default function FinancePage() {
                   <TableCell className={cn("tabular text-right font-semibold", t.type === "INCOME" ? "text-success" : "text-destructive")}>
                     {t.type === "INCOME" ? "+" : "−"}
                     {formatMoney(t.amount, t.currency)}
+                    {t.currency === "USD" && t.exchangeRate && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        ≈ {formatNumber(Number(t.amount) * Number(t.exchangeRate))} so‘m · kurs {formatNumber(t.exchangeRate)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">{t.createdBy.fullName}</TableCell>
                   {isDirector && (
@@ -229,92 +237,19 @@ export default function FinancePage() {
       {tx.data && <Pagination page={page} limit={25} total={tx.data.total} onPage={setPage} />}
 
       {/* Kirim / Chiqim */}
-      <FormDialog
-        key={txType ?? "none"}
-        open={!!txType}
-        onOpenChange={(o) => !o && setTxType(null)}
-        title={txType === "INCOME" ? "Kirim" : "Chiqim"}
-        description={txType === "INCOME" ? "Mijoz to‘lovlarini shartnoma sahifasidan qabul qilish qulayroq." : undefined}
-        onSubmit={(d) =>
-          createTx.mutateAsync({
-            accountId: d.accountId,
-            type: txType,
-            amount: Number(d.amount),
-            ...(d.categoryId && { categoryId: d.categoryId }),
-            ...(d.projectId && { projectId: d.projectId }),
-            ...(d.supplierId && { supplierId: d.supplierId }),
-            ...(d.contractorId && { contractorId: d.contractorId }),
-            ...(d.description && { description: d.description }),
-            ...(d.date && { date: new Date(d.date).toISOString() }),
-          })
-        }
-      >
-        <Field label="Schet">
-          <NativeSelect name="accountId" required value={txAccount} onChange={(e) => setTxAccount(e.target.value)}>
-            <option value="">— Tanlang —</option>
-            {accounts.data?.filter((a) => a.isActive).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} — {formatMoney(a.balance, a.currency)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={`Summa${txAcc ? `, ${txAcc.currency}` : ""}`}>
-            <Input name="amount" type="number" step="0.01" min={0.01} required />
-          </Field>
-          <Field label="Sana">
-            <Input name="date" type="date" defaultValue={toInputDate()} />
-          </Field>
-          <Field label="Modda">
-            <NativeSelect name="categoryId" defaultValue="">
-              <option value="">—</option>
-              {categories.data?.filter((c) => c.type === txType).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Obyekt">
-            <NativeSelect name="projectId" defaultValue="">
-              <option value="">—</option>
-              {projects.data?.items.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          {txType === "EXPENSE" && (
-            <>
-              <Field label="Postavshik">
-                <NativeSelect name="supplierId" defaultValue="">
-                  <option value="">—</option>
-                  {suppliers.data?.items.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field label="Pudratchi">
-                <NativeSelect name="contractorId" defaultValue="">
-                  <option value="">—</option>
-                  {contractors.data?.items.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            </>
-          )}
-        </div>
-        <Field label="Izoh">
-          <Textarea name="description" rows={2} />
-        </Field>
-      </FormDialog>
+      {txType && (
+        <TransactionDialog
+          key={txType}
+          type={txType}
+          onClose={() => setTxType(null)}
+          onSubmit={(b) => createTx.mutateAsync(b)}
+          accounts={accounts.data ?? []}
+          categories={categories.data ?? []}
+          projects={projects.data?.items ?? []}
+          suppliers={suppliers.data?.items ?? []}
+          contractors={contractors.data?.items ?? []}
+        />
+      )}
 
       {/* O'tkazma */}
       <FormDialog
@@ -356,11 +291,12 @@ export default function FinancePage() {
             <Input name="amount" type="number" step="0.01" min={0.01} required />
           </Field>
           {tFrom && tTo && tFrom.currency !== tTo.currency && (
-            <Field label="Kurs: 1 USD = ? so‘m">
-              <Input name="exchangeRate" type="number" step="0.01" min={1} required />
+            <Field label="Kurs: 1 USD = ? so‘m" hint="Bo‘sh qoldirilsa — bugungi kurs">
+              <Input name="exchangeRate" type="number" step="0.01" min={1} />
             </Field>
           )}
         </div>
+        {tFrom && tTo && (tFrom.currency === "USD" || tTo.currency === "USD") && <UsdRateNote date={toInputDate()} />}
         <Field label="Izoh">
           <Input name="description" />
         </Field>
@@ -402,36 +338,52 @@ export default function FinancePage() {
           <div className="grid max-h-60 gap-1 overflow-y-auto rounded-lg border p-2 text-sm">
             {categories.data?.length === 0 && <p className="p-2 text-muted-foreground">Moddalar yo‘q</p>}
             {categories.data?.map((c) => (
-              <div key={c.id} className="flex items-center justify-between rounded px-2 py-1 hover:bg-muted">
-                {c.name}
-                <StatusBadge tone={c.type === "INCOME" ? "success" : "danger"}>{c.type === "INCOME" ? "Kirim" : "Chiqim"}</StatusBadge>
+              <div key={c.id} className="flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-muted">
+                <span className="min-w-0 truncate">{c.name}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {c.isContractPayment && <StatusBadge tone="info">Mijoz bo‘yicha</StatusBadge>}
+                  <StatusBadge tone={c.type === "INCOME" ? "success" : "danger"}>{c.type === "INCOME" ? "Kirim" : "Chiqim"}</StatusBadge>
+                </span>
               </div>
             ))}
           </div>
           <form
-            className="grid grid-cols-[1fr_120px_auto] items-end gap-2"
+            className="grid gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               const form = e.currentTarget;
-              const d = Object.fromEntries(new FormData(form));
-              createCategory.mutate(d, { onSuccess: () => form.reset() });
+              const d = Object.fromEntries(new FormData(form)) as Record<string, string>;
+              createCategory.mutate(
+                { name: d.name, type: d.type, isContractPayment: d.type === "INCOME" && d.isContractPayment === "on" },
+                { onSuccess: () => { form.reset(); setCatType("EXPENSE"); } },
+              );
             }}
           >
-            <Field label="Yangi modda">
-              <Input name="name" required minLength={2} />
-            </Field>
-            <Field label="Turi">
-              <NativeSelect name="type" defaultValue="EXPENSE">
-                <option value="EXPENSE">Chiqim</option>
-                <option value="INCOME">Kirim</option>
-              </NativeSelect>
-            </Field>
-            <Button type="submit" disabled={createCategory.isPending}>
-              <Plus /> Qo‘shish
-            </Button>
+            <div className="grid grid-cols-[1fr_120px_auto] items-end gap-2">
+              <Field label="Yangi modda">
+                <Input name="name" required minLength={2} />
+              </Field>
+              <Field label="Turi">
+                <NativeSelect name="type" value={catType} onChange={(e) => setCatType(e.target.value as TransactionType)}>
+                  <option value="EXPENSE">Chiqim</option>
+                  <option value="INCOME">Kirim</option>
+                </NativeSelect>
+              </Field>
+              <Button type="submit" disabled={createCategory.isPending}>
+                <Plus /> Qo‘shish
+              </Button>
+            </div>
+            {catType === "INCOME" && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="isContractPayment" className="size-4 accent-primary" />
+                Xonadon sotuvi — kirimda mijoz va shartnoma tanlash majburiy
+              </label>
+            )}
           </form>
         </DialogContent>
       </Dialog>
+
+      <RatesDialog open={ratesOpen} onOpenChange={setRatesOpen} canDelete={isDirector} />
 
       <FormDialog
         open={!!cancelTx}

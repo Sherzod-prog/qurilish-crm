@@ -8,6 +8,7 @@ import {
   Role,
 } from '../../generated/prisma/enums.js';
 import { paged, paginate } from '../../common/dto/pagination.dto.js';
+import { SALE_CURRENCY } from '../../common/sale-currency.js';
 import { Tenant } from '../../common/tenant.js';
 import { D } from '../../common/utils/money.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -40,7 +41,6 @@ export class ContractsService {
   async calculate(dto: CalculateDto, t: Tenant) {
     const apt = await this.prisma.apartment.findFirstOrThrow({
       where: { id: dto.apartmentId, ...t.scope },
-      include: { company: { select: { currency: true } } },
     });
     const result = calculateInstallment({
       area: apt.area,
@@ -54,7 +54,7 @@ export class ContractsService {
       firstPaymentDate: dto.firstPaymentDate ? new Date(dto.firstPaymentDate) : undefined,
     });
     return {
-      currency: apt.company.currency,
+      currency: SALE_CURRENCY,
       area: apt.area,
       pricePerM2: dto.pricePerM2 ?? apt.pricePerM2,
       ...result,
@@ -69,7 +69,6 @@ export class ContractsService {
       const apt = await tx.apartment.findFirstOrThrow({
         where: { id: dto.apartmentId, companyId },
         include: {
-          company: { select: { currency: true } },
           bookings: { where: { status: BookingStatus.ACTIVE } },
         },
       });
@@ -113,7 +112,7 @@ export class ContractsService {
           clientId: dto.clientId,
           managerId: t.user.id,
           signedAt,
-          currency: apt.company.currency,
+          currency: SALE_CURRENCY,
           area: apt.area,
           pricePerM2,
           discount: calc.discount,

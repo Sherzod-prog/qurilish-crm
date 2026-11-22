@@ -46,7 +46,7 @@ async function main() {
       directorName: 'Aliyev Vali',
       phone: '+998901112233',
       address: 'Toshkent sh., Yunusobod tumani',
-      currency: 'USD',
+      currency: 'UZS',
       bookingDays: 3,
     },
   });
@@ -106,8 +106,8 @@ async function main() {
             number: String(num++),
             rooms: l.rooms,
             area: l.area,
-            // Yuqori qavatlar biroz qimmatroq
-            pricePerM2: 750 + f.number * 10,
+            // Narx so'mda (xonadon sotuvi faqat so'mda); yuqori qavatlar biroz qimmatroq
+            pricePerM2: 9_000_000 + f.number * 100_000,
           });
         }
       }
@@ -125,7 +125,7 @@ async function main() {
   });
   await prisma.category.createMany({
     data: [
-      { companyId: company.id, type: 'INCOME', name: 'Xonadon sotuvi' },
+      { companyId: company.id, type: 'INCOME', name: 'Xonadon sotuvi', isContractPayment: true },
       { companyId: company.id, type: 'INCOME', name: 'Boshqa daromad' },
       { companyId: company.id, type: 'EXPENSE', name: 'Qurilish materiallari' },
       { companyId: company.id, type: 'EXPENSE', name: 'Pudratchi / brigada ish haqi' },
@@ -134,6 +134,16 @@ async function main() {
       { companyId: company.id, type: 'EXPENSE', name: 'Soliqlar va to‘lovlar' },
       { companyId: company.id, type: 'EXPENSE', name: 'Xo‘jalik xarajatlari' },
     ],
+  });
+
+  // Dollar kursi (sana bo'yicha) — USD kassa operatsiyalari uchun
+  const today = new Date();
+  await prisma.exchangeRate.create({
+    data: {
+      companyId: company.id,
+      date: new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())),
+      rate: 12_750,
+    },
   });
 
   // ---------- Ombor ----------

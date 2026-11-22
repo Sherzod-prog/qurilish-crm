@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { ApartmentStatus } from '../../generated/prisma/enums.js';
 import { PaginationDto, paged, paginate } from '../../common/dto/pagination.dto.js';
+import { SALE_CURRENCY } from '../../common/sale-currency.js';
 import { Tenant } from '../../common/tenant.js';
 import { D } from '../../common/utils/money.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -103,7 +104,7 @@ export class ProjectsService {
   async chessboard(projectId: string, t: Tenant, blockId?: string) {
     const project = await this.prisma.project.findFirstOrThrow({
       where: { id: projectId, ...t.scope },
-      select: { id: true, name: true, company: { select: { currency: true } } },
+      select: { id: true, name: true },
     });
 
     const blocks = await this.prisma.block.findMany({
@@ -165,7 +166,8 @@ export class ProjectsService {
       })),
     }));
 
-    return { project, summary, blocks: result };
+    // Xonadon narxlari faqat so'mda
+    return { project: { ...project, company: { currency: SALE_CURRENCY } }, summary, blocks: result };
   }
 
   // ======================= BLOKLAR =======================

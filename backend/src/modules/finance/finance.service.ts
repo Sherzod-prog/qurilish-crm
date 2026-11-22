@@ -8,6 +8,7 @@ import {
   WorkActStatus,
 } from '../../generated/prisma/enums.js';
 import { PaginationDto, paged, paginate } from '../../common/dto/pagination.dto.js';
+import { SALE_CURRENCY } from '../../common/sale-currency.js';
 import { Tenant } from '../../common/tenant.js';
 import { PrismaTx } from '../../common/types.js';
 import { D, Decimal, formatDate, formatMoney, round2, startOfDay } from '../../common/utils/money.js';
@@ -19,7 +20,9 @@ import {
   CreateCategoryDto,
   CreateTransactionDto,
   PeriodQueryDto,
+  RateOnQueryDto,
   ScheduleQueryDto,
+  SetExchangeRateDto,
   TransactionQueryDto,
   TransferDto,
   UpdateAccountDto,
@@ -37,13 +40,17 @@ const txInclude = {
 } satisfies Prisma.TransactionInclude;
 
 /** Valyuta konvertatsiyasi: 1 USD = rate UZS */
-function convert(amount: Decimal, from: Currency, to: Currency, rate?: number) {
+function convert(amount: Decimal, from: Currency, to: Currency, rate: Decimal) {
   if (from === to) return amount;
-  if (!rate) {
-    throw new BadRequestException(`Valyutalar farq qiladi (${from} → ${to}): exchangeRate kiriting`);
-  }
   return round2(from === Currency.UZS ? amount.div(rate) : amount.mul(rate));
 }
+
+/** Sana -> kalendar kuni (server mahalliy vaqti bo'yicha), @db.Date ustuni uchun UTC yarim tun */
+export function toDay(date: Date | string = new Date()): Date {
+  const d = typeof date === 'string' && /^d{4}-d{2}-d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date);
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+const dayLabel = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('.');
 
 @Injectable()
 export class FinanceService {
@@ -73,7 +80,15 @@ export class FinanceService {
   // ======================= MODDALAR =======================
 
   createCategory(dto: CreateCategoryDto, t: Tenant) {
+    this.assertSaleFlag(dto.type, dto.isContractPayment);
     return this.prisma.category.create({ data: { ...dto, companyId: t.requiredCompanyId } });
+  }
+
+  /** "Xonadon sotuvi" belgisi faqat kirim moddasida bo'lishi mumkin */
+  private assertSaleFlag(type: TransactionType | undefined, isContractPayment: boolean | undefined) {
+    if (isContractPayment && type === TransactionType.EXPENSE) {
+      throw new BadRequestException("Xonadon sotuvi belgisi faqat kirim moddasiga qo'yiladi");
+    }
   }
 
   findCategories(t: Tenant, type?: TransactionType) {
@@ -84,13 +99,66 @@ export class FinanceService {
   }
 
   async updateCategory(id: string, dto: UpdateCategoryDto, t: Tenant) {
-    await this.prisma.category.findFirstOrThrow({ where: { id, ...t.scope } });
+    const cat = await this.prisma.category.findFirstOrThrow({ where: { id, ...t.scope } });
+    this.assertSaleFlag(dto.type ?? cat.type, dto.isContractPayment ?? cat.isContractPayment);
     return this.prisma.category.update({ where: { id }, data: dto });
   }
 
   async removeCategory(id: string, t: Tenant) {
     await this.prisma.category.findFirstOrThrow({ where: { id, ...t.scope } });
     return this.prisma.category.delete({ where: { id } });
+  }
+
+  // ======================= DOLLAR KURSI =======================
+
+  findRates(q: PaginationDto, t: Tenant) {
+    const p = paginate(q);
+    const where = { companyId: t.requiredCompanyId };
+    return Promise.all([
+      this.prisma.exchangeRate.findMany({ where, orderBy: { date: 'desc' }, skip: p.skip, take: p.take }),
+      this.prisma.exchangeRate.count({ where }),
+    ]).then(([items, total]) => paged(items, total, p));
+  }
+
+  /** Kursni sana bo'yicha belgilash (shu sanada bo'lsa — yangilanadi) */
+  setRate(dto: SetExchangeRateDto, t: Tenant) {
+    const companyId = t.requiredCompanyId;
+    const date = toDay(dto.date);
+    if (date > toDay()) throw new BadRequestException('Kelajakdagi sana uchun kurs belgilab bo‘lmaydi');
+    return this.prisma.exchangeRate.upsert({
+      where: { companyId_date: { companyId, date } },
+      create: { companyId, date, rate: dto.rate },
+      update: { rate: dto.rate },
+    });
+  }
+
+  async removeRate(id: string, t: Tenant) {
+    await this.prisma.exchangeRate.findFirstOrThrow({ where: { id, companyId: t.requiredCompanyId } });
+    return this.prisma.exchangeRate.delete({ where: { id } });
+  }
+
+  /** Berilgan sanada amal qiluvchi kurs: shu kundagi yoki undan oldingi eng so'nggisi */
+  async rateOn(q: RateOnQueryDto, t: Tenant) {
+    const rate = await this.findRate(this.prisma, t.requiredCompanyId, q.date ?? new Date());
+    return { date: toDay(q.date ?? new Date()), rate };
+  }
+
+  private findRate(db: PrismaTx | PrismaService, companyId: string, date: Date | string) {
+    return db.exchangeRate.findFirst({
+      where: { companyId, date: { lte: toDay(date) } },
+      orderBy: { date: 'desc' },
+    });
+  }
+
+  /** USD operatsiyasi uchun kurs majburiy */
+  private async requireRate(db: PrismaTx, companyId: string, date: Date | string) {
+    const r = await this.findRate(db, companyId, date);
+    if (!r) {
+      throw new BadRequestException(
+        `${dayLabel(toDay(date))} sanasi uchun dollar kursi belgilanmagan. Avval Kassa → "Dollar kursi" bo'limida kursni kiriting`,
+      );
+    }
+    return r.rate;
   }
 
   // ======================= TRANZAKSIYALAR =======================
@@ -113,10 +181,31 @@ export class FinanceService {
         const account = await this.lockAccount(tx, dto.accountId, companyId);
         if (!account.isActive) throw new BadRequestException('Schet faol emas');
         const amount = round2(dto.amount);
+        const date = dto.date ? new Date(dto.date) : new Date();
+        if (dto.contractId && account.currency !== SALE_CURRENCY) {
+          throw new BadRequestException("Xonadon sotuvi bo'yicha to'lov faqat so'mda (UZS schetga) qabul qilinadi");
+        }
+        // Dollar operatsiyasi: shu sanada amal qilgan kurs yozib qo'yiladi
+        const exchangeRate =
+          account.currency === Currency.USD ? await this.requireRate(tx, companyId, date) : undefined;
 
-        if (dto.categoryId) {
-          const cat = await tx.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId } });
+        let categoryId = dto.categoryId;
+        if (categoryId) {
+          const cat = await tx.category.findFirstOrThrow({ where: { id: categoryId, companyId } });
           if (cat.type !== dto.type) throw new BadRequestException('Modda turi tranzaksiya turiga mos emas');
+          // Xonadon sotuvi: pul aniq mijozning aniq shartnomasiga yozilishi shart
+          if (cat.isContractPayment && !dto.contractId) {
+            throw new BadRequestException(
+              `"${cat.name}" bo'yicha kirimda mijoz va uning shartnomasini tanlash majburiy`,
+            );
+          }
+        } else if (dto.contractId) {
+          // Shartnoma to'lovi moddasiz kelsa (masalan, shartnoma sahifasidan) — sotuv moddasiga yoziladi
+          const saleCat = await tx.category.findFirst({
+            where: { companyId, type: TransactionType.INCOME, isContractPayment: true },
+            orderBy: { createdAt: 'asc' },
+          });
+          categoryId = saleCat?.id;
         }
         if (dto.projectId) await tx.project.findFirstOrThrow({ where: { id: dto.projectId, companyId } });
         if (dto.supplierId) await tx.supplier.findFirstOrThrow({ where: { id: dto.supplierId, companyId } });
@@ -138,7 +227,10 @@ export class FinanceService {
           if (contract.status === ContractStatus.CANCELLED) {
             throw new BadRequestException('Shartnoma bekor qilingan');
           }
-          contractAmount = convert(amount, account.currency, contract.currency, dto.exchangeRate);
+          if (contract.currency !== SALE_CURRENCY) {
+            throw new BadRequestException("Shartnoma so'mda emas — to'lovni qabul qilib bo'lmaydi");
+          }
+          contractAmount = amount;
           projectId ??= contract.apartment.projectId;
         }
 
@@ -157,14 +249,14 @@ export class FinanceService {
             type: dto.type,
             amount,
             currency: account.currency,
-            date: dto.date ? new Date(dto.date) : new Date(),
-            categoryId: dto.categoryId,
+            date,
+            categoryId,
             projectId,
             contractId: dto.contractId,
             supplierId: dto.supplierId,
             contractorId,
             workActId: dto.workActId,
-            exchangeRate: dto.exchangeRate,
+            exchangeRate,
             contractAmount,
             description: dto.description,
             createdById: t.user.id,
@@ -207,7 +299,13 @@ export class FinanceService {
       const to = locked.get(dto.toAccountId)!;
       const amount = round2(dto.amount);
       if (D(from.balance).lt(amount)) throw new BadRequestException("Mablag' yetarli emas");
-      const received = convert(amount, from.currency, to.currency, dto.exchangeRate);
+      const involvesUsd = from.currency === Currency.USD || to.currency === Currency.USD;
+      const rate = dto.exchangeRate
+        ? D(dto.exchangeRate)
+        : involvesUsd
+          ? await this.requireRate(tx, companyId, new Date())
+          : undefined;
+      const received = rate ? convert(amount, from.currency, to.currency, rate) : amount;
       const note = dto.description ?? `O'tkazma: ${from.name} → ${to.name}`;
 
       const out = await tx.transaction.create({
@@ -217,7 +315,7 @@ export class FinanceService {
           type: TransactionType.EXPENSE,
           amount,
           currency: from.currency,
-          exchangeRate: dto.exchangeRate,
+          exchangeRate: rate,
           description: note,
           createdById: t.user.id,
         },
@@ -229,7 +327,7 @@ export class FinanceService {
           type: TransactionType.INCOME,
           amount: received,
           currency: to.currency,
-          exchangeRate: dto.exchangeRate,
+          exchangeRate: rate,
           description: note,
           createdById: t.user.id,
         },

@@ -220,6 +220,20 @@ export interface Category {
   id: string;
   name: string;
   type: TransactionType;
+  /** Xonadon sotuvi: kirimda mijoz va shartnoma majburiy */
+  isContractPayment: boolean;
+}
+
+/** Dollar kursi (1 USD = rate so'm), sana bo'yicha */
+export interface ExchangeRate {
+  id: string;
+  date: string;
+  rate: Dec;
+}
+
+export interface RateOn {
+  date: string;
+  rate: ExchangeRate | null;
 }
 
 export interface Transaction {

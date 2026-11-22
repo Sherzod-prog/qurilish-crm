@@ -169,6 +169,7 @@ model Company {
   workActs         WorkAct[]
   auditLogs        AuditLog[]
   notifications    NotificationLog[]
+  exchangeRates    ExchangeRate[]
 
   @@map("companies")
 }
@@ -478,12 +479,14 @@ model CashAccount {
 
 // Xarajat / daromad moddasi
 model Category {
-  id        String          @id @default(uuid()) @db.Uuid
-  companyId String          @db.Uuid
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String
-  type      TransactionType
-  createdAt DateTime        @default(now())
+  id                String          @id @default(uuid()) @db.Uuid
+  companyId         String          @db.Uuid
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name              String
+  type              TransactionType
+  /// Xonadon sotuvi: bu modda bo'yicha kirimda mijoz va shartnoma majburiy
+  isContractPayment Boolean         @default(false)
+  createdAt         DateTime        @default(now())
 
   transactions Transaction[]
 
@@ -517,7 +520,7 @@ model Transaction {
   createdBy      User            @relation(fields: [createdById], references: [id])
   description    String?
   isCancelled    Boolean         @default(false)
-  exchangeRate   Decimal?        @db.Decimal(18, 4) // Kassa valyutasi shartnoma valyutasidan farq qilsa
+  exchangeRate   Decimal?        @db.Decimal(18, 4) // USD tranzaksiyada: shu sanada amal qilgan kurs (1 USD = ? so'm)
   contractAmount Decimal?        @db.Decimal(18, 2) // Shartnoma valyutasidagi summa
   createdAt      DateTime        @default(now())
 
@@ -525,6 +528,21 @@ model Transaction {
   @@index([accountId])
   @@index([contractId])
   @@map("transactions")
+}
+
+/// Dollar kursi sana bo'yicha (1 USD = rate so'm). Tranzaksiya sanasida amal qiluvchi kurs —
+/// shu sanadagi yoki undan oldingi eng so'nggi kurs.
+model ExchangeRate {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  rate      Decimal  @db.Decimal(18, 4)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, date])
+  @@map("exchange_rates")
 }
 
 // ============================================================

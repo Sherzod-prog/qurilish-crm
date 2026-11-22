@@ -46,8 +46,9 @@ export default function ContractPage() {
 
   const cur = c.currency;
   const pct = Math.min(100, (Number(c.paidAmount) / Math.max(1, Number(c.totalAmount))) * 100);
-  const account = accounts?.find((a) => a.id === accountId);
-  const needRate = account && account.currency !== cur;
+  // Xonadon sotuvi faqat so'mda: to'lov faqat so'm schetlariga
+  const payAccounts = accounts?.filter((a) => a.isActive && a.currency === "UZS") ?? [];
+  const account = payAccounts.find((a) => a.id === accountId);
   const nextDue = c.schedule?.find((s) => s.status !== "PAID");
 
   async function download() {
@@ -215,37 +216,29 @@ export default function ContractPage() {
             type: "INCOME",
             amount: Number(d.amount),
             contractId: c.id,
-            ...(d.exchangeRate && { exchangeRate: Number(d.exchangeRate) }),
             ...(d.date && { date: new Date(d.date).toISOString() }),
             ...(d.description && { description: d.description }),
           })
         }
       >
-        <Field label="Kassa / schet">
+        <Field label="Kassa / schet" hint="Xonadon sotuvi faqat so‘mda qabul qilinadi">
           <NativeSelect name="accountId" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">— Tanlang —</option>
-            {accounts
-              ?.filter((a) => a.isActive)
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.currency}) — {formatMoney(a.balance, a.currency)}
-                </option>
-              ))}
+            {payAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} — {formatMoney(a.balance, a.currency)}
+              </option>
+            ))}
           </NativeSelect>
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Summa${account ? `, ${account.currency}` : ""}`}>
-            <Input name="amount" type="number" step="0.01" min={0.01} required defaultValue={nextDue && !needRate ? Number(nextDue.amount) - Number(nextDue.paidAmount) : undefined} />
+            <Input name="amount" type="number" step="0.01" min={0.01} required defaultValue={nextDue ? Number(nextDue.amount) - Number(nextDue.paidAmount) : undefined} />
           </Field>
           <Field label="Sana">
             <Input name="date" type="date" defaultValue={toInputDate()} />
           </Field>
         </div>
-        {needRate && (
-          <Field label="Kurs: 1 USD = ? so‘m" hint={`Kassa ${account.currency}, shartnoma ${cur} — summa kurs bo‘yicha aylantiriladi`}>
-            <Input name="exchangeRate" type="number" step="0.01" min={1} required placeholder="12750" />
-          </Field>
-        )}
         <Field label="Izoh">
           <Textarea name="description" rows={2} />
         </Field>

@@ -22,7 +22,9 @@ import {
   CreateCategoryDto,
   CreateTransactionDto,
   PeriodQueryDto,
+  RateOnQueryDto,
   ScheduleQueryDto,
+  SetExchangeRateDto,
   TransactionQueryDto,
   TransferDto,
   UpdateAccountDto,
@@ -86,6 +88,30 @@ export class FinanceController {
   @Delete('categories/:id')
   removeCategory(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() t: Tenant) {
     return this.service.removeCategory(id, t);
+  }
+
+  // ---------- Dollar kursi (sana bo'yicha) ----------
+  @Get('rates')
+  findRates(@Query() q: PaginationDto, @CurrentTenant() t: Tenant) {
+    return this.service.findRates(q, t);
+  }
+
+  /** Berilgan sanada amal qiluvchi kurs */
+  @Get('rates/on')
+  rateOn(@Query() q: RateOnQueryDto, @CurrentTenant() t: Tenant) {
+    return this.service.rateOn(q, t);
+  }
+
+  /** Sanaga kurs belgilash (bor bo'lsa yangilanadi) */
+  @Post('rates')
+  setRate(@Body() dto: SetExchangeRateDto, @CurrentTenant() t: Tenant) {
+    return this.service.setRate(dto, t);
+  }
+
+  @Delete('rates/:id')
+  @Roles(...R.DIRECTOR)
+  removeRate(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() t: Tenant) {
+    return this.service.removeRate(id, t);
   }
 
   // ---------- Tranzaksiyalar ----------
