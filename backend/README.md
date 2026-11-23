@@ -63,7 +63,9 @@ SuperAdmin istalgan kompaniya bilan `x-company-id: <uuid>` sarlavhasi orqali ish
 ### Muhim biznes qoidalari
 - **Bron/sotuv poyga holatidan himoyalangan**: xonadon statusi shartli `UPDATE ... WHERE status = ...` bilan o'zgaradi.
 - **Kassa ACID**: schet `SELECT ... FOR UPDATE` bilan bloklanadi; balans, tranzaksiya va to'lov grafigi bitta tranzaksiyada yangilanadi. Chiqimda balans manfiyga tushmaydi.
-- **To'lov taqsimoti**: mijoz to'lovi grafikka FIFO tartibda yoziladi; bekor qilinsa LIFO qaytariladi. Kassa va shartnoma valyutasi farq qilsa `exchangeRate` talab qilinadi.
+- **To'lov taqsimoti**: mijoz to'lovi grafikka FIFO tartibda yoziladi; bekor qilinsa LIFO qaytariladi.
+- **Xonadon sotuvi faqat so'mda**: shartnomalar UZS, to'lov faqat UZS schetga. Dollar faqat kassa kirim/chiqimlarida;
+  ularga sana bo'yicha belgilangan kurs (`/api/finance/rates`) avtomatik yoziladi.
 - **Tranzaksiyalar o'chirilmaydi** — faqat bekor qilinadi (audit uchun).
 - **Smeta limiti**: obyektga chiqim smetadan oshsa bloklanadi (direktor `overrideLimit` bilan ruxsat beradi).
 
