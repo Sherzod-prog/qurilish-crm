@@ -1,6 +1,9 @@
 # ---------- Build ----------
 FROM node:24-alpine AS build
 WORKDIR /app
+# prisma.config.ts DATABASE_URL ni talab qiladi; `prisma generate` bazaga ulanmaydi,
+# shuning uchun build bosqichida soxta qiymat yetarli (runtime'da compose haqiqiysini beradi)
+ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
