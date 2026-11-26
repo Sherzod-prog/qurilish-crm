@@ -27,6 +27,9 @@ const leadInclude = {
   tasks: { where: { status: 'OPEN' }, orderBy: { dueAt: 'asc' }, take: 3 },
 } satisfies Prisma.LeadInclude;
 
+/** "2026-11-27" kabi faqat sana kelsa ham Prisma DateTime uchun Date obyektiga o'giradi */
+const toDate = (v?: string) => (v ? new Date(v) : undefined);
+
 @Injectable()
 export class LeadsService {
   constructor(
@@ -51,6 +54,7 @@ export class LeadsService {
     return this.prisma.lead.create({
       data: {
         ...dto,
+        nextContactAt: toDate(dto.nextContactAt),
         status,
         assignedToId,
         companyId,
@@ -113,7 +117,11 @@ export class LeadsService {
       }
       await this.assertManager(dto.assignedToId, lead.companyId);
     }
-    return this.prisma.lead.update({ where: { id }, data: dto, include: leadInclude });
+    return this.prisma.lead.update({
+      where: { id },
+      data: { ...dto, nextContactAt: toDate(dto.nextContactAt) },
+      include: leadInclude,
+    });
   }
 
   /** Drag-and-drop: ustun ichida va ustunlar orasida tartibni saqlaydi */

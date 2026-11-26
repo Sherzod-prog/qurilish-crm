@@ -8,7 +8,6 @@ import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -368,123 +367,6 @@ function RequestsTab({ canReview }: { canReview: boolean }) {
   );
 }
 
-// ------------------------------------------------------------------ Smeta
-interface EstimateReport {
-  summary: {
-    material: { id: string; name: string; unit: string };
-    planned: string;
-    plannedCost: string;
-    used: string;
-    remaining: string;
-    usedPercent: number;
-    exceeded: boolean;
-  }[];
-}
-
-function EstimateTab({ isDirector }: { isDirector: boolean }) {
-  const { materials, projects } = useRefs();
-  const [projectId, setProjectId] = useState("");
-  const current = projectId || projects[0]?.id || "";
-  const { data, error, isLoading, refetch } = useApi<EstimateReport>(current ? `/warehouse/estimates/project/${current}` : null);
-  const [addOpen, setAddOpen] = useState(false);
-  const add = useApiMutation((b: object) => api.post("/warehouse/estimates", b), { invalidate: INV, success: "Smetaga qo‘shildi" });
-
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap gap-2">
-        <NativeSelect value={current} onChange={(e) => setProjectId(e.target.value)} className="w-64" aria-label="Obyekt">
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </NativeSelect>
-        {isDirector && (
-          <Button className="ml-auto" onClick={() => setAddOpen(true)} disabled={!current}>
-            <Plus /> Smeta qatori
-          </Button>
-        )}
-      </div>
-      {error ? (
-        <ErrorBlock error={error} onRetry={refetch} />
-      ) : isLoading ? (
-        <LoadingBlock />
-      ) : !data?.summary.length ? (
-        <EmptyState title="Smeta kiritilmagan" description="Obyekt uchun rejalashtirilgan materiallar va limitlarni qo‘shing." />
-      ) : (
-        <TableCard>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Material</TableHead>
-                <TableHead className="text-right">Reja</TableHead>
-                <TableHead className="text-right">Sarflangan</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">Qoldiq</TableHead>
-                <TableHead className="w-48">Bajarilish</TableHead>
-                <TableHead className="hidden text-right lg:table-cell">Reja summasi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.summary.map((s) => (
-                <TableRow key={s.material.id} className={cn(s.exceeded && "bg-destructive/5")}>
-                  <TableCell className="font-medium">{s.material.name}</TableCell>
-                  <TableCell className="tabular text-right">
-                    {formatNumber(s.planned, 3)} {s.material.unit}
-                  </TableCell>
-                  <TableCell className="tabular text-right">{formatNumber(s.used, 3)}</TableCell>
-                  <TableCell className={cn("tabular hidden text-right sm:table-cell", Number(s.remaining) < 0 && "text-destructive")}>
-                    {formatNumber(s.remaining, 3)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Progress value={Math.min(100, s.usedPercent)} className={cn("**:data-[slot=progress-track]:h-1.5 flex-1", s.usedPercent >= 90 && "**:data-[slot=progress-indicator]:bg-destructive")} aria-label="Sarf foizi" />
-                      <span className="tabular w-12 text-right text-xs">{s.usedPercent}%</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="tabular hidden text-right lg:table-cell">{formatNumber(s.plannedCost)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableCard>
-      )}
-
-      <FormDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title="Smeta qatori"
-        onSubmit={(d) =>
-          add.mutateAsync({
-            projectId: current,
-            materialId: d.materialId,
-            quantity: Number(d.quantity),
-            ...(d.unitPrice && { unitPrice: Number(d.unitPrice) }),
-          })
-        }
-      >
-        <Field label="Material">
-          <NativeSelect name="materialId" required defaultValue="">
-            <option value="">— Tanlang —</option>
-            {materials.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.unit})
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Reja miqdori (limit)">
-            <Input name="quantity" type="number" step="0.001" min={0.001} required />
-          </Field>
-          <Field label="Narx (birlik)">
-            <Input name="unitPrice" type="number" step="0.01" min={0} />
-          </Field>
-        </div>
-      </FormDialog>
-    </>
-  );
-}
-
 // ------------------------------------------------------------------ Ma'lumotnomalar
 function DirectoryTab() {
   const [search, setSearch] = useState("");
@@ -666,13 +548,12 @@ export default function WarehousePage() {
   const current = tab ?? (isStaff ? "stock" : "requests");
   return (
     <>
-      <PageHeader title="Ombor va smeta" description="Materiallar qoldig‘i, kirim-chiqim, prorab zayavkalari va smeta nazorati" />
+      <PageHeader title="Ombor" description="Materiallar qoldig‘i, kirim-chiqim, prorab zayavkalari, materiallar va postavshiklar" />
       <Tabs value={current} onValueChange={(v) => setTab(String(v))}>
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="stock">Qoldiqlar</TabsTrigger>
           {isStaff && <TabsTrigger value="movements">Kirim-chiqim tarixi</TabsTrigger>}
           <TabsTrigger value="requests">Zayavkalar</TabsTrigger>
-          <TabsTrigger value="estimate">Smeta</TabsTrigger>
           {isStaff && <TabsTrigger value="directory">Materiallar · Postavshiklar</TabsTrigger>}
         </TabsList>
         <TabsContent value="stock">
@@ -685,9 +566,6 @@ export default function WarehousePage() {
         )}
         <TabsContent value="requests">
           <RequestsTab canReview={isStaff} />
-        </TabsContent>
-        <TabsContent value="estimate">
-          <EstimateTab isDirector={isDirector} />
         </TabsContent>
         {isStaff && (
           <TabsContent value="directory">

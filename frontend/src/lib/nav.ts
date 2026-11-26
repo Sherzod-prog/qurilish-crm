@@ -1,5 +1,7 @@
 import {
   Building2,
+  Calculator,
+  ClipboardCheck,
   FileSignature,
   HardHat,
   History,
@@ -64,8 +66,10 @@ export const NAV: NavGroup[] = [
   {
     label: "Qurilish",
     items: [
-      { href: "/warehouse", label: "Ombor va smeta", icon: Warehouse, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN"] },
-      { href: "/construction", label: "Pudratchilar · Forma-2", icon: HardHat, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN", "CASHIER"] },
+      { href: "/warehouse", label: "Ombor", icon: Warehouse, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN"] },
+      { href: "/estimate", label: "Smeta", icon: Calculator, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN"] },
+      { href: "/contractors", label: "Pudratchilar", icon: HardHat, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN", "CASHIER"] },
+      { href: "/construction", label: "Forma-2 aktlari", icon: ClipboardCheck, roles: ["DIRECTOR", "WAREHOUSE", "FOREMAN", "CASHIER"] },
     ],
   },
   {
