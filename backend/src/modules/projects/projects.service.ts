@@ -24,8 +24,14 @@ export class ProjectsService {
   // ======================= LOYIHALAR =======================
 
   createProject(dto: CreateProjectDto, t: Tenant) {
+    const { startDate, endDate, ...data } = dto;
     return this.prisma.project.create({
-      data: { ...dto, companyId: t.requiredCompanyId },
+      data: {
+        ...data,
+        ...(startDate && { startDate: new Date(`${startDate}T00:00:00.000Z`) }),
+        ...(endDate && { endDate: new Date(`${endDate}T00:00:00.000Z`) }),
+        companyId: t.requiredCompanyId,
+      },
     });
   }
 
@@ -81,7 +87,15 @@ export class ProjectsService {
 
   async updateProject(id: string, dto: UpdateProjectDto, t: Tenant) {
     await this.findProject(id, t);
-    return this.prisma.project.update({ where: { id }, data: dto });
+    const { startDate, endDate, ...data } = dto;
+    return this.prisma.project.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(startDate && { startDate: new Date(`${startDate}T00:00:00.000Z`) }),
+        ...(endDate && { endDate: new Date(`${endDate}T00:00:00.000Z`) }),
+      },
+    });
   }
 
   async removeProject(id: string, t: Tenant) {
@@ -204,18 +218,23 @@ export class ProjectsService {
         let num = 1;
         for (let e = 1; e <= entrances; e++) {
           for (let f = startFloor; f <= dto.floorsCount; f++) {
-            for (let k = 0; k < g.perFloor; k++) {
-              data.push({
-                companyId: project.companyId,
-                projectId: project.id,
-                blockId: block.id,
-                floorId: floorByNumber.get(f)!,
-                entrance: e,
-                number: String(num++),
-                rooms: g.rooms,
-                area: g.area,
-                pricePerM2: g.pricePerM2,
-              });
+            const layouts = g.layouts?.length
+              ? g.layouts
+              : [{ rooms: g.rooms, area: g.area, pricePerM2: g.pricePerM2, quantity: g.perFloor }];
+            for (const layout of layouts) {
+              for (let k = 0; k < layout.quantity; k++) {
+                data.push({
+                  companyId: project.companyId,
+                  projectId: project.id,
+                  blockId: block.id,
+                  floorId: floorByNumber.get(f)!,
+                  entrance: e,
+                  number: String(num++),
+                  rooms: layout.rooms,
+                  area: layout.area,
+                  pricePerM2: layout.pricePerM2,
+                });
+              }
             }
           }
         }
@@ -233,8 +252,30 @@ export class ProjectsService {
   }
 
   async updateBlock(id: string, dto: UpdateBlockDto, t: Tenant) {
-    await this.findBlock(id, t);
-    return this.prisma.block.update({ where: { id }, data: dto });
+    const block = await this.findBlock(id, t);
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.floorsCount !== undefined && dto.floorsCount !== block.floorsCount) {
+        if (dto.floorsCount < block.floorsCount) {
+          const busyFloor = await tx.floor.findFirst({
+            where: { blockId: id, number: { gt: dto.floorsCount }, apartments: { some: {} } },
+          });
+          if (busyFloor) throw new BadRequestException("O'chiriladigan qavatlarda xonadonlar bor");
+          await tx.floor.deleteMany({ where: { blockId: id, number: { gt: dto.floorsCount } } });
+        } else {
+          const existing = new Set(block.floors.map((floor) => floor.number));
+          await tx.floor.createMany({
+            data: Array.from({ length: dto.floorsCount }, (_, i) => i + 1)
+              .filter((number) => !existing.has(number))
+              .map((number) => ({ blockId: id, number })),
+          });
+        }
+      }
+      const { floorsCount, ...data } = dto;
+      return tx.block.update({
+        where: { id },
+        data: { ...data, ...(floorsCount !== undefined && { floorsCount }) },
+      });
+    });
   }
 
   async removeBlock(id: string, t: Tenant) {

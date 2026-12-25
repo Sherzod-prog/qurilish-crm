@@ -137,6 +137,10 @@ export class TransactionQueryDto extends PaginationDto {
   accountId?: string;
 
   @IsOptional()
+  @IsEnum(AccountType)
+  accountType?: AccountType;
+
+  @IsOptional()
   @IsEnum(TransactionType)
   type?: TransactionType;
 

@@ -39,8 +39,10 @@ function StockTab({ canMove, isDirector }: { canMove: boolean; isDirector: boole
   const [moveType, setMoveType] = useState<MovementType | null>(null);
   const [rows, setRows] = useState<ItemRow[]>([{ materialId: "", quantity: "" }]);
   const [whOpen, setWhOpen] = useState(false);
+  const [matOpen, setMatOpen] = useState(false);
   const move = useApiMutation((b: object) => api.post("/warehouse/movements", b), { invalidate: INV, success: "Saqlandi" });
   const createWh = useApiMutation((b: object) => api.post("/warehouse/warehouses", b), { invalidate: INV, success: "Ombor qo‘shildi" });
+  const createMat = useApiMutation((b: object) => api.post("/warehouse/materials", b), { invalidate: INV, success: "Material qo‘shildi" });
 
   return (
     <>
@@ -145,7 +147,7 @@ function StockTab({ canMove, isDirector }: { canMove: boolean; isDirector: boole
             </NativeSelect>
           </Field>
         )}
-        <ItemsEditor rows={rows} onChange={setRows} materials={materials} withPrice={moveType === "IN"} />
+        <ItemsEditor rows={rows} onChange={setRows} materials={materials} withPrice={moveType === "IN"} onCreateMaterial={() => setMatOpen(true)} />
         <Field label="Izoh">
           <Input name="note" />
         </Field>
@@ -155,6 +157,20 @@ function StockTab({ canMove, isDirector }: { canMove: boolean; isDirector: boole
             Smeta limitidan oshishga ruxsat berish
           </label>
         )}
+      </FormDialog>
+
+      <FormDialog open={matOpen} onOpenChange={setMatOpen} title="Yangi material" onSubmit={(d) => createMat.mutateAsync(clean(d))}>
+        <Field label="Nomi">
+          <Input name="name" required minLength={2} placeholder="Sement M400" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="O‘lchov birligi">
+            <Input name="unit" required placeholder="qop, tonna, m3…" />
+          </Field>
+          <Field label="Kod">
+            <Input name="code" />
+          </Field>
+        </div>
       </FormDialog>
 
       <FormDialog open={whOpen} onOpenChange={setWhOpen} title="Yangi ombor" onSubmit={(d) => createWh.mutateAsync(clean(d))}>
@@ -372,81 +388,38 @@ function DirectoryTab() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search);
   const materials = useApi<Paged<Material>>("/warehouse/materials", { search: q, limit: 200 });
-  const suppliers = useApi<Paged<Supplier>>("/warehouse/suppliers", { search: q, limit: 200 });
   const [matOpen, setMatOpen] = useState(false);
-  const [supOpen, setSupOpen] = useState(false);
-  const [recon, setRecon] = useState<Supplier | null>(null);
   const createMat = useApiMutation((b: object) => api.post("/warehouse/materials", b), { invalidate: INV, success: "Material qo‘shildi" });
-  const createSup = useApiMutation((b: object) => api.post("/warehouse/suppliers", b), { invalidate: INV, success: "Postavshik qo‘shildi" });
 
   return (
     <>
       <SearchInput value={search} onChange={setSearch} className="mb-4" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="font-semibold">Materiallar</h3>
-            <Button size="sm" variant="outline" onClick={() => setMatOpen(true)}>
-              <Plus /> Material
-            </Button>
-          </div>
-          <TableCard>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nomi</TableHead>
-                  <TableHead>Birlik</TableHead>
-                  <TableHead className="text-right">Jami qoldiq</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {materials.data?.items.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-medium">{m.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{m.unit}</TableCell>
-                    <TableCell className="tabular text-right">{formatNumber(m.totalQuantity, 3)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableCard>
-        </div>
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="font-semibold">Postavshiklar</h3>
-            <Button size="sm" variant="outline" onClick={() => setSupOpen(true)}>
-              <Plus /> Postavshik
-            </Button>
-          </div>
-          <TableCard>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nomi</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead className="w-28" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {suppliers.data?.items.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">
-                      {s.name}
-                      {s.inn && <span className="block text-xs text-muted-foreground">STIR {s.inn}</span>}
-                    </TableCell>
-                    <TableCell className="tabular">{s.phone ?? "—"}</TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="ghost" onClick={() => setRecon(s)}>
-                        <FileSpreadsheet /> Akt-sverka
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableCard>
-        </div>
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="font-semibold">Materiallar</h3>
+        <Button size="sm" variant="outline" onClick={() => setMatOpen(true)}>
+          <Plus /> Material
+        </Button>
       </div>
+      <TableCard>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomi</TableHead>
+              <TableHead>Birlik</TableHead>
+              <TableHead className="text-right">Jami qoldiq</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {materials.data?.items.map((m) => (
+              <TableRow key={m.id}>
+                <TableCell className="font-medium">{m.name}</TableCell>
+                <TableCell className="text-muted-foreground">{m.unit}</TableCell>
+                <TableCell className="tabular text-right">{formatNumber(m.totalQuantity, 3)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableCard>
 
       <FormDialog open={matOpen} onOpenChange={setMatOpen} title="Yangi material" onSubmit={(d) => createMat.mutateAsync(clean(d))}>
         <Field label="Nomi">
@@ -461,7 +434,54 @@ function DirectoryTab() {
           </Field>
         </div>
       </FormDialog>
-      <FormDialog open={supOpen} onOpenChange={setSupOpen} title="Yangi postavshik" onSubmit={(d) => createSup.mutateAsync(clean(d))}>
+    </>
+  );
+}
+
+function SuppliersTab() {
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search);
+  const suppliers = useApi<Paged<Supplier>>("/warehouse/suppliers", { search: q, limit: 200 });
+  const [supOpen, setSupOpen] = useState(false);
+  const [recon, setRecon] = useState<Supplier | null>(null);
+  const createSup = useApiMutation((b: object) => api.post("/warehouse/suppliers", b), { invalidate: INV, success: "Yetkazib beruvchi qo‘shildi" });
+
+  return (
+    <>
+      <div className="mb-4 flex gap-2">
+        <SearchInput value={search} onChange={setSearch} />
+        <Button className="ml-auto" onClick={() => setSupOpen(true)}>
+          <Plus /> Yetkazib beruvchi
+        </Button>
+      </div>
+      <TableCard>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomi</TableHead>
+              <TableHead>Telefon</TableHead>
+              <TableHead className="w-32" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {suppliers.data?.items.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell className="font-medium">
+                  {s.name}
+                  {s.inn && <span className="block text-xs text-muted-foreground">STIR {s.inn}</span>}
+                </TableCell>
+                <TableCell className="tabular">{s.phone ?? "—"}</TableCell>
+                <TableCell className="text-right">
+                  <Button size="sm" variant="ghost" onClick={() => setRecon(s)}>
+                    <FileSpreadsheet /> Hisob
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <FormDialog open={supOpen} onOpenChange={setSupOpen} title="Yangi yetkazib beruvchi" onSubmit={(d) => createSup.mutateAsync(clean(d))}>
         <Field label="Nomi">
           <Input name="name" required minLength={2} />
         </Field>
@@ -554,7 +574,8 @@ export default function WarehousePage() {
           <TabsTrigger value="stock">Qoldiqlar</TabsTrigger>
           {isStaff && <TabsTrigger value="movements">Kirim-chiqim tarixi</TabsTrigger>}
           <TabsTrigger value="requests">Zayavkalar</TabsTrigger>
-          {isStaff && <TabsTrigger value="directory">Materiallar · Postavshiklar</TabsTrigger>}
+          {isStaff && <TabsTrigger value="directory">Materiallar</TabsTrigger>}
+          {isStaff && <TabsTrigger value="suppliers">Yetkazib beruvchilar</TabsTrigger>}
         </TabsList>
         <TabsContent value="stock">
           <StockTab canMove={isStaff} isDirector={isDirector} />
@@ -570,6 +591,11 @@ export default function WarehousePage() {
         {isStaff && (
           <TabsContent value="directory">
             <DirectoryTab />
+          </TabsContent>
+        )}
+        {isStaff && (
+          <TabsContent value="suppliers">
+            <SuppliersTab />
           </TabsContent>
         )}
       </Tabs>

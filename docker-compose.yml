@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: qurilish_pass
       POSTGRES_DB: qurilish_crm
     ports:
-      - '5433:5432'
+      - '5434:5433'
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -37,7 +37,7 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:3000/api
+        NEXT_PUBLIC_API_URL: http://192.168.1.132:3000/api
     restart: unless-stopped
     depends_on:
       - backend

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, MapPin, Plus } from "lucide-react";
+import { Building2, MapPin, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, StatusBadge } from "@/components/common";
@@ -50,6 +50,9 @@ export default function ProjectsPage() {
   const { data, error, isLoading, refetch } = useApi<Paged<Project>>("/projects", { limit: 100 });
   const [createOpen, setCreateOpen] = useState(false);
   const [blockFor, setBlockFor] = useState<Project | null>(null);
+  const [layouts, setLayouts] = useState([
+    { rooms: 2, area: "", pricePerM2: "", quantity: 4 },
+  ]);
 
   const createProject = useApiMutation((b: object) => api.post("/projects", b), {
     invalidate: ["/projects"],
@@ -167,16 +170,22 @@ export default function ProjectsPage() {
         description="Qavatlar avtomatik yaratiladi. Xonadonlar sonini kiritsangiz, ular ham generatsiya qilinadi."
         wide
         onSubmit={(d) => {
-          const generate =
-            d.perFloor && d.area && d.pricePerM2
-              ? {
-                  perFloor: Number(d.perFloor),
-                  startFloor: Number(d.startFloor || 1),
-                  rooms: Number(d.rooms || 1),
-                  area: Number(d.area),
-                  pricePerM2: Number(d.pricePerM2),
-                }
-              : undefined;
+          const validLayouts = layouts.filter((layout) => layout.area && layout.pricePerM2);
+          const generate = validLayouts.length
+            ? {
+                perFloor: validLayouts.reduce((sum, layout) => sum + Number(layout.quantity), 0),
+                startFloor: Number(d.startFloor || 1),
+                rooms: Number(validLayouts[0].rooms),
+                area: Number(validLayouts[0].area),
+                pricePerM2: Number(validLayouts[0].pricePerM2),
+                layouts: validLayouts.map((layout) => ({
+                  rooms: Number(layout.rooms),
+                  area: Number(layout.area),
+                  pricePerM2: Number(layout.pricePerM2),
+                  quantity: Number(layout.quantity),
+                })),
+              }
+            : undefined;
           return createBlock.mutateAsync({
             projectId: blockFor!.id,
             name: d.name,
@@ -198,23 +207,35 @@ export default function ProjectsPage() {
           </Field>
         </div>
         <div className="rounded-lg border bg-muted/40 p-3">
-          <p className="mb-3 text-sm font-medium">Xonadonlarni avtomatik yaratish (ixtiyoriy)</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Field label="Qavatda / podyezd">
-              <Input name="perFloor" type="number" min={1} max={30} placeholder="4" />
-            </Field>
-            <Field label="Boshlang‘ich qavat">
-              <Input name="startFloor" type="number" min={1} defaultValue={1} />
-            </Field>
-            <Field label="Xonalar">
-              <Input name="rooms" type="number" min={1} defaultValue={2} />
-            </Field>
-            <Field label="Maydon, m²">
-              <Input name="area" type="number" step="0.01" min={1} placeholder="62.5" />
-            </Field>
-            <Field label="1 m² narxi">
-              <Input name="pricePerM2" type="number" step="0.01" min={1} placeholder="800" />
-            </Field>
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-sm font-medium">Bir qavatdagi uy o‘lchamlari (ixtiyoriy)</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => setLayouts((rows) => [...rows, { rooms: 2, area: "", pricePerM2: "", quantity: 1 }])}>
+              <Plus /> Uy turi
+            </Button>
+          </div>
+          <Field label="Boshlang‘ich qavat" className="mb-3 max-w-40">
+            <Input name="startFloor" type="number" min={1} defaultValue={1} />
+          </Field>
+          <div className="grid gap-2">
+            {layouts.map((layout, index) => (
+              <div key={index} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[80px_1fr_1fr_80px_32px]">
+                <Field label="Xona">
+                  <Input type="number" min={1} value={layout.rooms} onChange={(e) => setLayouts((rows) => rows.map((r, i) => i === index ? { ...r, rooms: Number(e.target.value) } : r))} />
+                </Field>
+                <Field label="Maydon, m²">
+                  <Input type="number" step="0.01" min={1} value={layout.area} onChange={(e) => setLayouts((rows) => rows.map((r, i) => i === index ? { ...r, area: e.target.value } : r))} placeholder="62.5" />
+                </Field>
+                <Field label="1 m² narxi">
+                  <Input type="number" step="0.01" min={1} value={layout.pricePerM2} onChange={(e) => setLayouts((rows) => rows.map((r, i) => i === index ? { ...r, pricePerM2: e.target.value } : r))} placeholder="800" />
+                </Field>
+                <Field label="Soni">
+                  <Input type="number" min={1} max={30} value={layout.quantity} onChange={(e) => setLayouts((rows) => rows.map((r, i) => i === index ? { ...r, quantity: Number(e.target.value) } : r))} />
+                </Field>
+                <Button type="button" size="icon-sm" variant="ghost" disabled={layouts.length === 1} onClick={() => setLayouts((rows) => rows.filter((_, i) => i !== index))} aria-label="Uy turini o‘chirish">
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
           </div>
         </div>
       </FormDialog>

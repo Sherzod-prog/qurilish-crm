@@ -1,17 +1,20 @@
 "use client";
 
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/common";
-import { NativeSelect } from "@/components/form";
+import { Field, NativeSelect } from "@/components/form";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { APARTMENT_STATUS } from "@/lib/constants";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { useApi } from "@/lib/hooks";
+import { api } from "@/lib/api";
+import { useApi, useApiMutation } from "@/lib/hooks";
 import type { ApartmentStatus, ChessApartment, Chessboard, Currency } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ApartmentSheet } from "./apartment-sheet";
@@ -64,11 +67,15 @@ function BlockGrid({
   currency,
   filter,
   onSelect,
+  onEdit,
+  onDelete,
 }: {
   block: Block;
   currency: Currency;
   filter: { status: string; rooms: string };
   onSelect: (a: ChessApartment) => void;
+  onEdit: (b: Block) => void;
+  onDelete: (b: Block) => void;
 }) {
   const entrances = useMemo(() => {
     const set = new Set<number>();
@@ -89,7 +96,15 @@ function BlockGrid({
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <h2 className="font-semibold">{block.name}-blok</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold">{block.name}-blok</h2>
+          <Button type="button" size="icon-sm" variant="ghost" onClick={() => onEdit(block)} aria-label="Blokni tahrirlash">
+            <Pencil />
+          </Button>
+          <Button type="button" size="icon-sm" variant="ghost" onClick={() => onDelete(block)} aria-label="Blokni o‘chirish">
+            <Trash2 />
+          </Button>
+        </div>
         <p className="text-xs text-muted-foreground">
           {block.floorsCount} qavat · {entrances.length} podyezd ·{" "}
           <span className="text-status-free">{counts.FREE ?? 0} bo‘sh</span> ·{" "}
@@ -150,6 +165,15 @@ export default function ChessboardPage() {
   const [blockId, setBlockId] = useState("");
   const [filter, setFilter] = useState({ status: "", rooms: "" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editBlock, setEditBlock] = useState<Block | null>(null);
+  const updateBlock = useApiMutation((b: object) => api.patch(`/blocks/${editBlock?.id}`, b), {
+    invalidate: [`/projects/${id}/chessboard`, "/projects"],
+    success: "Blok yangilandi",
+  });
+  const deleteBlock = useApiMutation((b: { id: string }) => api.delete(`/blocks/${b.id}`), {
+    invalidate: [`/projects/${id}/chessboard`, "/projects"],
+    success: "Blok o‘chirildi",
+  });
 
   const selected = useMemo(
     () =>
@@ -227,10 +251,45 @@ export default function ChessboardPage() {
       ) : (
         <div className="grid gap-4">
           {blocks.map((b) => (
-            <BlockGrid key={b.id} block={b} currency={currency} filter={filter} onSelect={(a) => setSelectedId(a.id)} />
+            <BlockGrid
+              key={b.id}
+              block={b}
+              currency={currency}
+              filter={filter}
+              onSelect={(a) => setSelectedId(a.id)}
+              onEdit={(block) => setEditBlock(block)}
+              onDelete={(block) => {
+                if (window.confirm(`${block.name}-blokni o‘chirishni tasdiqlaysizmi?`)) {
+                  deleteBlock.mutate({ id: block.id });
+                }
+              }}
+            />
           ))}
         </div>
       )}
+
+      <FormDialog
+        open={!!editBlock}
+        onOpenChange={(open) => !open && setEditBlock(null)}
+        title={`${editBlock?.name ?? ""}-blokni tahrirlash`}
+        onSubmit={(d) => updateBlock.mutateAsync({
+          name: d.name,
+          floorsCount: Number(d.floorsCount),
+          entrancesCount: Number(d.entrancesCount),
+        })}
+      >
+        <Field label="Blok nomi">
+          <Input name="name" required defaultValue={editBlock?.name} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Qavatlar soni">
+            <Input name="floorsCount" type="number" min={1} max={100} required defaultValue={editBlock?.floorsCount} />
+          </Field>
+          <Field label="Podyezdlar soni">
+            <Input name="entrancesCount" type="number" min={1} max={20} required defaultValue={editBlock?.entrancesCount} />
+          </Field>
+        </div>
+      </FormDialog>
 
       <ApartmentSheet apartment={selected} currency={currency} onClose={() => setSelectedId(null)} />
     </>

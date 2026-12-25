@@ -18,17 +18,26 @@ export function ItemsEditor({
   onChange,
   materials,
   withPrice,
+  onCreateMaterial,
 }: {
   rows: ItemRow[];
   onChange: (rows: ItemRow[]) => void;
   materials: Material[];
   withPrice?: boolean;
+  onCreateMaterial?: () => void;
 }) {
   const set = (i: number, patch: Partial<ItemRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   return (
     <div className="grid gap-2">
       <div className={`grid gap-2 text-xs font-medium text-muted-foreground ${withPrice ? "grid-cols-[1fr_100px_100px_32px]" : "grid-cols-[1fr_120px_32px]"}`}>
-        <span>Material</span>
+        <span className="flex items-center gap-1">
+          Material
+          {onCreateMaterial && (
+            <Button type="button" size="icon-sm" variant="ghost" onClick={onCreateMaterial} aria-label="Yangi material qo‘shish">
+              <Plus />
+            </Button>
+          )}
+        </span>
         <span>Miqdor</span>
         {withPrice && <span>Narx</span>}
         <span />

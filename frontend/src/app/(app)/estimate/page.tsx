@@ -3,7 +3,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, TableCard } from "@/components/common";
-import { Field, NativeSelect } from "@/components/form";
+import { Field, NativeSelect, clean } from "@/components/form";
 import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +40,9 @@ export default function EstimatePage() {
   const current = projectId || projectList[0]?.id || "";
   const { data, error, isLoading, refetch } = useApi<EstimateReport>(current ? `/warehouse/estimates/project/${current}` : null);
   const [addOpen, setAddOpen] = useState(false);
+  const [matOpen, setMatOpen] = useState(false);
   const add = useApiMutation((b: object) => api.post("/warehouse/estimates", b), { invalidate: INV, success: "Smetaga qo‘shildi" });
+  const createMat = useApiMutation((b: object) => api.post("/warehouse/materials", b), { invalidate: INV, success: "Material qo‘shildi" });
 
   return (
     <>
@@ -120,7 +122,13 @@ export default function EstimatePage() {
           })
         }
       >
-        <Field label="Material">
+        <div className="grid gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Material</span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setMatOpen(true)}>
+              <Plus /> Yangi material
+            </Button>
+          </div>
           <NativeSelect name="materialId" required defaultValue="">
             <option value="">— Tanlang —</option>
             {materials.data?.items.map((m) => (
@@ -129,13 +137,26 @@ export default function EstimatePage() {
               </option>
             ))}
           </NativeSelect>
-        </Field>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Reja miqdori (limit)">
             <Input name="quantity" type="number" step="0.001" min={0.001} required />
           </Field>
           <Field label="Narx (birlik)">
             <Input name="unitPrice" type="number" step="0.01" min={0} />
+          </Field>
+        </div>
+      </FormDialog>
+      <FormDialog open={matOpen} onOpenChange={setMatOpen} title="Yangi material" onSubmit={(d) => createMat.mutateAsync(clean(d))}>
+        <Field label="Nomi">
+          <Input name="name" required minLength={2} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="O‘lchov birligi">
+            <Input name="unit" required placeholder="qop, tonna, m3…" />
+          </Field>
+          <Field label="Kod">
+            <Input name="code" />
           </Field>
         </div>
       </FormDialog>

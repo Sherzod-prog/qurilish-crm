@@ -1,6 +1,8 @@
 import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -72,6 +74,34 @@ export class GenerateApartmentsDto {
   @IsNumber()
   @IsPositive()
   pricePerM2: number;
+
+  /** Bir qavatda bir nechta turli o'lchamdagi uylar bo'lsa */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => ApartmentLayoutDto)
+  layouts?: ApartmentLayoutDto[];
+}
+
+export class ApartmentLayoutDto {
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  rooms: number;
+
+  @IsNumber()
+  @IsPositive()
+  area: number;
+
+  @IsNumber()
+  @IsPositive()
+  pricePerM2: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  quantity: number;
 }
 
 export class CreateBlockDto {
@@ -102,6 +132,18 @@ export class UpdateBlockDto {
   @IsOptional()
   @IsString()
   name?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  floorsCount?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  entrancesCount?: number;
 }
 
 export class BulkPriceDto {

@@ -52,6 +52,7 @@ export default function FinancePage() {
   const role = useRole();
   const isDirector = canAccess(role, ["DIRECTOR"]);
   const [accountId, setAccountId] = useState("");
+  const [accountType, setAccountType] = useState<"CASH" | "BANK" | "CARD" | "">("");
   const [type, setType] = useState<TransactionType | "">("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -66,6 +67,7 @@ export default function FinancePage() {
   const contractors = useApi<Paged<Contractor>>("/construction/contractors", { limit: 200 });
   const tx = useApi<TxPage>("/finance/transactions", {
     accountId,
+    accountType,
     type,
     search: q,
     page,
@@ -148,6 +150,12 @@ export default function FinancePage() {
             <option value="">Barchasi</option>
             <option value="INCOME">Kirim</option>
             <option value="EXPENSE">Chiqim</option>
+          </NativeSelect>
+          <NativeSelect value={accountType} onChange={(e) => { setAccountType(e.target.value as "CASH" | "BANK" | "CARD" | ""); setAccountId(""); setPage(1); }} className="w-40" aria-label="Schet turi">
+            <option value="">Barcha schetlar</option>
+            <option value="CASH">Kassa aylanmalari</option>
+            <option value="BANK">Bank aylanmalari</option>
+            <option value="CARD">Karta aylanmalari</option>
           </NativeSelect>
           <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="w-40" aria-label="Dan" />
           <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="w-40" aria-label="Gacha" />

@@ -344,6 +344,7 @@ export class FinanceService {
       ...t.scope,
       ...(!q.includeCancelled && { isCancelled: false }),
       ...(q.accountId && { accountId: q.accountId }),
+      ...(q.accountType && { account: { type: q.accountType } }),
       ...(q.type && { type: q.type }),
       ...(q.categoryId && { categoryId: q.categoryId }),
       ...(q.projectId && { projectId: q.projectId }),
