@@ -144,7 +144,7 @@ export default function UsersPage() {
                       {x.login}
                     </TableCell>
                     <TableCell>{ROLE_LABEL[x.role]}</TableCell>
-                    <TableCell>{x.phone} ?? "-"</TableCell>
+                    <TableCell>{x.phone ?? "-"}</TableCell>
                     {isSuper && (
                       <TableCell className="hidden md:table-cell">
                         {x.company?.name ?? "—"}

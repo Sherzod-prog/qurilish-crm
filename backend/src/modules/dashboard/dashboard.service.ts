@@ -21,7 +21,7 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-  ) {}
+  ) { }
 
   /** Kunlik svodkani kompaniya rahbarining Telegramiga yuborish */
   async sendDailyReport(companyId: string) {
@@ -197,9 +197,9 @@ export class DashboardService {
       `💰 Kirim: ${line('INCOME')}`,
       `💸 Chiqim: ${line('EXPENSE')}`,
       `📝 Yangi shartnomalar: ${contracts.reduce((s, c) => s + c._count._all, 0)} ta` +
-        (contracts.length
-          ? ` (${contracts.map((c) => formatMoney(c._sum.totalAmount ?? 0, c.currency)).join(', ')})`
-          : ''),
+      (contracts.length
+        ? ` (${contracts.map((c) => formatMoney(c._sum.totalAmount ?? 0, c.currency)).join(', ')})`
+        : ''),
       `🟡 Yangi bronlar: ${bookings} ta`,
       `👤 Yangi lidlar: ${newLeads} ta`,
       '',
